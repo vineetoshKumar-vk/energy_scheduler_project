@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Advanced Energy-Efficient CPU Scheduler</title>
+
+<!-- Google Fonts -->
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+:root {
+  --bg-1:#071739; --bg-2:#0f406b; --accent:#6ee7b7; --neon:#8be9fd; --card:rgba(255,255,255,0.04);
+}
+* { box-sizing:border-box; }
+body {
+  margin:0; font-family:'Poppins',sans-serif; color:#e6f0ff;
+  background: linear-gradient(135deg,var(--bg-1),var(--bg-2));
+  min-height:100vh;
+}
+/* Navbar */
+.navbar{display:flex;justify-content:space-between;align-items:center;padding:16px 24px;position:sticky;top:0;background:linear-gradient(180deg,rgba(255,255,255,0.03),transparent);backdrop-filter:blur(6px);z-index:40;}
+.brand{display:flex;align-items:center;gap:12px;}
+.logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(135deg,#7f5af0,#4cc9f0);display:flex;align-items:center;justify-content:center;font-weight:700;}
+.brand h1{font-size:18px;margin:0;}
+.nav-actions{display:flex;gap:12px;align-items:center;}
+.btn{background:linear-gradient(90deg,#7f5af0,#4cc9f0);border:none;color:#021127;padding:10px 14px;border-radius:10px;font-weight:600;cursor:pointer;box-shadow:0 6px 18px rgba(76,201,240,0.12);transition:transform .18s ease,box-shadow .18s;}
+.btn:hover{transform:translateY(-3px);box-shadow:0 12px 30px rgba(76,201,240,0.18);}
+.ghost{background:transparent;border:1px solid rgba(255,255,255,0.08);color:#e6f0ff;}
+
+/* Layout */
+.wrap{width:96%;max-width:1200px;margin:22px auto;}
+.grid{display:grid;grid-template-columns:2fr 1fr;gap:20px;}
+.panel{background:var(--card);border-radius:14px;padding:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,0.02);}
+h2{margin:0 0 12px 0;color:var(--neon);}
+.table{width:100%;border-collapse:collapse;margin-top:12px;}
+.table th,.table td{padding:10px;text-align:left;border-bottom:1px dashed rgba(255,255,255,0.03);font-size:14px;}
+.table th{color:var(--accent);font-weight:600;}
+.chart-wrap{height:220px;}
+.process-list{display:flex;flex-direction:column;gap:8px;max-height:260px;overflow:auto;margin-top:8px;}
+.process-item{display:flex;align-items:center;justify-content:space-between;padding:10px;border-radius:8px;background:linear-gradient(90deg,rgba(255,255,255,0.02),transparent);}
+.process-meta{display:flex;gap:12px;align-items:center;}
+.badge{padding:6px 10px;border-radius:999px;background:rgba(0,0,0,0.25);font-weight:600;}
+.hero{display:flex;gap:20px;align-items:center;padding:20px;border-radius:14px;background:linear-gradient(135deg,rgba(255,255,255,0.02),transparent);transform-style:preserve-3d;}
+.hero-left{flex:1;}
+.hero-right{width:320px;height:200px;perspective:1000px;}
+.card-3d{width:100%;height:100%;border-radius:12px;background:linear-gradient(135deg,#021127,#08213a);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--neon);box-shadow:0 18px 50px rgba(20,40,80,0.6);transition:transform .35s cubic-bezier(.2,.9,.2,1);}
+.card-3d:hover{transform:rotateY(12deg) rotateX(6deg) translateY(-6px);}
+
+/* Loader */
+.loader-wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,0.45);z-index:80;backdrop-filter:blur(4px);visibility:hidden;opacity:0;transition:visibility .2s,opacity .2s;}
+.loader-wrap.show-loader{visibility:visible;opacity:1;}
+.spinner{width:88px;height:88px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,#7f5af0,#4cc9f0);box-shadow:0 12px 40px rgba(0,0,0,0.5);}
+.spinner::after{content:"";width:46px;height:46px;border-radius:50%;border:4px solid rgba(255,255,255,0.25);border-top-color:rgba(255,255,255,0.9);animation:spin 1s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+
+/* Responsive */
+@media (max-width:900px){.grid{grid-template-columns:1fr}.hero-right{width:100%;height:180px;}}
+@media (max-width:480px){.nav-actions{display:none}.brand h1{font-size:16px}.btn{padding:8px 10px}.hero{flex-direction:column;gap:12px}.chart-wrap{height:160px;}}
+</style>
+</head>
+<body>
+
+<div class="navbar">
+  <div class="brand"><div class="logo">ES</div><h1>Energy Scheduler</h1></div>
+  <div class="nav-actions">
+    <button class="btn ghost" onclick="toggleTheme()">Toggle Theme</button>
+    <button class="btn" onclick="openDocs()">Docs</button>
+  </div>
+</div>
+
+<div class="wrap">
+  <div class="grid">
+    <!-- LEFT -->
+    <div>
+      <div class="panel hero">
+        <div class="hero-left">
+          <h2 class="neon">Interactive Scheduler</h2>
+          <p style="opacity:.85;margin-top:8px">Create tasks, run scheduler simulation, and visualize CPU & energy metrics live.</p>
+
+          <div style="margin-top:12px;display:grid;grid-template-columns:repeat(4,1fr);gap:8px">
+            <div><label>Burst</label><input id="burst" type="number" placeholder="ms"></div>
+            <div><label>Priority</label><input id="priority" type="number" placeholder="1..10"></div>
+            <div><label>Deadline</label><input id="deadline" type="number" placeholder="ms"></div>
+            <div>
+              <label>Algorithm</label>
+              <select id="algorithm">
+                <option value="FCFS">FCFS</option>
+                <option value="SRTF">SRTF</option>
+                <option value="STF">STF</option>
+                <option value="RR">RR</option>
+                <option value="Energy">Energy-Efficient</option>
+              </select>
+              <input id="timeQuantum" type="number" placeholder="TQ" style="width:60px;margin-top:4px">
+            </div>
+          </div>
+
+          <div style="display:flex;gap:8px;margin-top:10px">
+            <button class="btn" onclick="addTask()">Add Task</button>
+            <button class="btn ghost" onclick="clearTasks()">Clear</button>
+            <button class="btn" onclick="runScheduler()">Run Scheduler</button>
+          </div>
+        </div>
+
+        <div class="hero-right">
+          <div class="card-3d">
+            <div style="text-align:center">
+              <div style="font-size:24px;font-weight:700">Live CPU</div>
+              <div id="cpu-text" style="font-size:14px;margin-top:6px;opacity:.9">Loading...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:14px">
+        <h2>CPU Usage (Live)</h2>
+        <div class="chart-wrap"><canvas id="cpuChart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div>
+      <div class="panel">
+        <h2>Simulation Panel</h2>
+        <p style="opacity:.8">Backend connected: <span id="backend-status">Unknown</span></p>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button class="btn" onclick="startLoad()">Simulate Load</button>
+          <button class="btn ghost" onclick="stopLoad()">Stop</button>
+          <button class="btn" onclick="fetchCPU()">Refresh</button>
+        </div>
+
+        <h3 style="margin-top:14px">Tasks / Processes</h3>
+        <table class="table" id="tasksTable">
+          <thead><tr><th>ID</th><th>Burst</th><th>Pri</th><th>Dead</th><th>Action</th></tr></thead>
+          <tbody id="tasksBody"></tbody>
+        </table>
+
+        <h3 style="margin-top:12px">Active Processes</h3>
+        <div class="process-list" id="processList"></div>
+      </div>
+
+      <div class="panel" style="margin-top:14px">
+        <h2>Energy Summary</h2>
+        <div style="display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;justify-content:space-between"><div>Estimated Energy (J)</div><div id="energyVal">-</div></div>
+          <div style="display:flex;justify-content:space-between"><div>Average Latency (ms)</div><div id="latVal">-</div></div>
+          <!-- New code start here  -->
+
+
+          <div style="display:flex;justify-content:space-between">
+  <div>Deadline Miss (%)</div><div id="missVal">-</div>
+</div>
+<div style="display:flex;justify-content:space-between">
+  <div>CPU Utilization (%)</div><div id="utilVal">-</div>
+</div>
+
+
+<!-- New code start here  -->
+
+
+
+
+        </div>
+        <div style="margin-top:12px"><button class="btn" onclick="downloadReport()">Download Report</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="loader-wrap" id="loader"><div class="spinner"></div></div>
+
+<script>
+let tasks = [];
+let taskId = 1;
+let cpuHistory = [];
+let cpuChart;
+
+// Backend URL
+const backend = `http://${location.hostname}:5500`;
+
+// CPU Chart
+function initChart() {
+  const ctx = document.getElementById('cpuChart').getContext('2d');
+  cpuChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: [],
+      datasets: [{
+        label: 'CPU %',
+        data: [],
+        fill: true,
+        backgroundColor: 'rgba(79,173,254,0.12)',
+        borderColor: '#4fcfee',
+        tension: 0.2
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: { y: { min: 0, max: 100 } }
+    }
+  });
+}
+initChart();
+
+// CPU Fetch
+async function fetchCPU() {
+  try {
+    const res = await fetch(`${backend}/cpu`);
+    if (!res.ok) throw new Error('Backend error');
+    const j = await res.json();
+    document.getElementById('backend-status').innerText = 'Connected';
+    updateCPU(j.cpu_usage, j.cpu_frequency);
+  } catch (e) {
+    console.error('CPU fetch error:', e);
+    document.getElementById('backend-status').innerText = 'Offline';
+  }
+}
+
+function updateCPU(percent, freq) {
+  document.getElementById('cpu-text').innerText = `${percent}% @ ${Math.round(freq)} MHz`;
+  cpuHistory.push({ t: Date.now(), v: percent });
+  if (cpuHistory.length > 30) cpuHistory.shift();
+  cpuChart.data.labels = cpuHistory.map(p => new Date(p.t).toLocaleTimeString());
+  cpuChart.data.datasets[0].data = cpuHistory.map(p => p.v);
+  cpuChart.update();
+}
+setInterval(fetchCPU, 2000);
+
+// Task Handling
+function addTask() {
+  const b = Number(document.getElementById('burst').value) || 0;
+  const p = Number(document.getElementById('priority').value) || 1;
+  const d = Number(document.getElementById('deadline').value) || b + 50;
+  const t = { id: taskId++, burst_time: b, priority: p, deadline: d };
+  tasks.push(t);
+  renderTasks();
+}
+function clearTasks() { tasks = []; taskId = 1; renderTasks(); }
+function renderTasks() {
+  const body = document.getElementById('tasksBody'); 
+  body.innerHTML = '';
+  tasks.forEach(t => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${t.id}</td>
+      <td>${t.burst_time}</td>
+      <td>${t.priority}</td>
+      <td>${t.deadline}</td>
+      <td><button class='btn ghost' onclick='removeTask(${t.id})'>Del</button></td>`;
+    body.appendChild(tr);
+  });
+}
+function removeTask(id) { tasks = tasks.filter(x => x.id !== id); renderTasks(); }
+
+// Scheduler
+async function runScheduler() {
+  if (tasks.length === 0) return alert('Add tasks first');
+
+  showLoader();
+
+  const algo = document.getElementById('algorithm').value;
+  const tq = Number(document.getElementById('timeQuantum').value) || 1;
+
+  try {
+    const res = await fetch(`${backend}/schedule`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tasks, algorithm: algo, time_quantum: tq })
+    });
+
+    if (!res.ok) throw new Error('Backend error');
+
+    const j = await res.json();
+
+    renderProcessList(j.scheduled_order);
+
+    if (j.total_energy !== undefined) {
+      document.getElementById('energyVal').innerText = j.total_energy.toFixed(2);
+    }
+    if (j.avg_waiting_time !== undefined) {
+      document.getElementById('latVal').innerText = j.avg_waiting_time.toFixed(1);
+    }
+
+    // ↓ Paste these here
+    if (j.deadline_miss_ratio !== undefined) {
+      document.getElementById('missVal').innerText =
+        (j.deadline_miss_ratio * 100).toFixed(1);
+    }
+    if (j.cpu_utilization !== undefined) {
+      document.getElementById('utilVal').innerText =
+        j.cpu_utilization.toFixed(1);
+    }
+    // ↑ End of new part
+
+  } catch (e) {
+    console.error('Scheduler error:', e);
+    alert('Scheduler error: backend unreachable');
+  }
+
+  hideLoader();
+}
+
+// Render Process List
+function renderProcessList(list) {
+  const wrap = document.getElementById('processList');
+  wrap.innerHTML = '';
+  list.forEach(p => {
+    const el = document.createElement('div');
+    el.className = 'process-item';
+    el.innerHTML = `
+      <div class='process-meta'>
+        <div style='font-weight:700'>PID:${p.id}</div>
+        <div style='opacity:.8'>Burst:${p.burst_time}ms</div>
+        <div style='opacity:.8'>Freq:${p.freq}</div>
+      </div>
+      <div><span class='badge'>${p.energy !== undefined ? p.energy.toFixed(2) + " J" : "-"}</span></div>`;
+    wrap.appendChild(el);
+  });
+}
+
+// CPU Load Generator
+function generateCPULoad(durationMs = 1200) {
+  const end = performance.now() + durationMs;
+  while (performance.now() < end) {
+    let x = 0;
+    for (let i = 0; i < 15000000; i++) {
+      x += Math.sqrt(i * 123);
+    }
+  }
+}
+
+// Simulation
+let simInterval = null;
+function startLoad() {
+  if (simInterval) return;
+  simInterval = setInterval(async () => {
+    generateCPULoad(1200);
+    tasks.push({
+      id: taskId++,
+      burst_time: Math.floor(Math.random() * 120) + 10,
+      priority: Math.ceil(Math.random() * 5),
+      deadline: Math.floor(Math.random() * 200) + 50
+    });
+    renderTasks();
+    if (tasks.length > 6) await runScheduler();
+  }, 1500);
+}
+function stopLoad() { clearInterval(simInterval); simInterval = null; }
+
+// Loader
+function showLoader() { document.getElementById('loader').classList.add('show-loader'); }
+function hideLoader() { document.getElementById('loader').classList.remove('show-loader'); }
+
+// Report download
+function downloadReport() {
+  const data = { tasks, energy: document.getElementById('energyVal').innerText, cpu: cpuHistory };
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); 
+  a.href = url; 
+  a.download = 'es_report.json'; 
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Misc
+function toggleTheme() { document.body.classList.toggle('dark'); }
+function openDocs() { window.open('https://example.com', '_blank'); }
+
+// Initial
+fetchCPU(); 
+renderTasks();
+</script>
+</body>
+</html>

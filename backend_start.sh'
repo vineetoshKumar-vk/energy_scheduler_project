@@ -1,0 +1,6 @@
+#!/bin/bash
+cd ~/energy_scheduler_project
+source venv/bin/activate
+python3 app.py
+
+
